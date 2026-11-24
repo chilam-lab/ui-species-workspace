@@ -1,6 +1,6 @@
 {
   "name": "histogram-chart",
-  "version": "0.0.6",
+  "version": "0.0.7",
   "peerDependencies": {
     "taxon-shared": "^0.0.5",
     "@angular/common": ">=19.2.0 <21",

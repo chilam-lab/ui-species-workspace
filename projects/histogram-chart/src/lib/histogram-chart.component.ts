@@ -82,7 +82,12 @@ export class HistogramChartComponent implements AfterViewInit, OnChanges {
   @HostListener('window:resize')
   closeInfo() { this.infoPop = null; }
 
-  @Output() barSelected = new EventEmitter<{ index: number; min: number; max: number }>();
+  /**
+   * Clic en una barra. min/max son los límites del rango cuando el histograma
+   * viene del API; en modo customData valen NaN (el padre conoce sus barras
+   * por index). Solo si alguien se suscribe, las barras muestran cursor de mano.
+   */
+  @Output() barSelected = new EventEmitter<{ index: number; min: number; max: number; label: string }>();
 
   @ViewChild('canvas', { static: true }) canvasRef!: ElementRef<HTMLCanvasElement>;
 
@@ -340,6 +345,26 @@ export class HistogramChartComponent implements AfterViewInit, OnChanges {
         maintainAspectRatio: false,
         resizeDelay: 150,
         animation: { duration: 0 },
+        // El clic se recibe fuera de la zona (ver comentario al construir el
+        // chart) y solo se reentra con ngZone.run() cuando hay que emitir.
+        onClick: (_evt, elements) => {
+          if (!this.barSelected.observed) return;
+          const bar = elements.find(el => el.datasetIndex === 0);
+          if (!bar) return;
+          const idx = bar.index;
+          const r = ranges[idx];
+          this.ngZone.run(() => this.barSelected.emit({
+            index: idx,
+            min: r ? r.min : NaN,
+            max: r ? r.max : NaN,
+            label: labels[idx] ?? '',
+          }));
+        },
+        onHover: (evt, elements) => {
+          const target = evt.native?.target as HTMLElement | undefined;
+          if (!target) return;
+          target.style.cursor = this.barSelected.observed && elements.some(el => el.datasetIndex === 0) ? 'pointer' : 'default';
+        },
         plugins: {
           legend: { display: !!line },
           title: { display: true, text: this.title },
@@ -407,9 +432,8 @@ export class HistogramChartComponent implements AfterViewInit, OnChanges {
     // histograma (customData, 10 barras) siendo el único elemento nuevo del
     // árbol, el tab quedó pegado al ~100% CPU de forma sostenida (20+ min)
     // justo después de construirlo; quitándolo, el freeze desaparecía por
-    // completo. Este componente no emite nada Angular-visible desde dentro
-    // de Chart.js (barSelected no está cableado a ningún callback), así que
-    // no hace falta reentrar con ngZone.run() en ningún punto.
+    // completo. Lo único que se reentra con ngZone.run() es la emisión de
+    // barSelected en onClick (un evento puntual del usuario).
     this.ngZone.runOutsideAngular(() => {
       this.chart = new Chart(ctx, config);
 

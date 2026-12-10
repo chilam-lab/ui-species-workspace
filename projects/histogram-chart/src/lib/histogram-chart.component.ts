@@ -121,7 +121,14 @@ export class HistogramChartComponent implements AfterViewInit, OnChanges {
 
   // ================== Ciclo de vida ==================
 
+  /** true tras ngAfterViewInit: antes, el primer ngOnChanges no dibuja (lo hace
+   *  ngAfterViewInit). Si no, cada histograma se cargaba y dibujaba dos veces, y la
+   *  actualización pendiente del primer Chart (ya destruido) tronaba con
+   *  "Cannot read properties of null (reading 'ownerDocument')". */
+  private viewReady = false;
+
   ngAfterViewInit() {
+    this.viewReady = true;
     console.log('[Histogram] ngAfterViewInit, useCustomData=', this.useCustomData, 'customData=', this.customData);
 
     if (this.useCustomData && this.customData?.length) {
@@ -132,6 +139,7 @@ export class HistogramChartComponent implements AfterViewInit, OnChanges {
   }
 
   ngOnChanges(ch: SimpleChanges) {
+    if (!this.viewReady) return;
     // Si estamos en modo customData, damos prioridad a ese flujo
     if (
       this.useCustomData &&
@@ -223,7 +231,19 @@ export class HistogramChartComponent implements AfterViewInit, OnChanges {
       (resp as any)?.[`${metric}_quantiles`] ??
       [];
 
-    const quantiles = Array.isArray(quantilesRaw) ? quantilesRaw as number[] : [];
+    let quantiles = Array.isArray(quantilesRaw) ? quantilesRaw as number[] : [];
+
+    // El backend usa d3.scaleQuantile().domain([min, max]) y regresa solo los
+    // numBuckets-1 cortes interiores (sin min ni max). Con dominio de 2 puntos los
+    // buckets son de ancho igual, así que se reconstruyen los bordes extremos.
+    // Sin esto salían numBuckets-2 etiquetas, las barras corridas una posición y
+    // se perdían los dos últimos buckets.
+    if (quantiles.length >= 2 && quantiles.length === Number(this.numBuckets) - 1) {
+      const first = quantiles[0];
+      const last = quantiles[quantiles.length - 1];
+      const width = (last - first) / (quantiles.length - 1);
+      quantiles = [first - width, ...quantiles, last + width];
+    }
 
     if (!Array.isArray(buckets) || !Array.isArray(quantiles) || quantiles.length < 2) {
       console.warn('[Histogram] datos insuficientes', { metric, buckets, quantiles });

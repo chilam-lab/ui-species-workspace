@@ -470,16 +470,28 @@ export class MapaMaplibreComponent implements AfterViewInit, OnChanges, OnDestro
     // un endpoint que nunca se implementó en el backend y siempre daba 404.)
   }
 
+  /**
+   * Encuadra el mapa a las celdas de la malla. Si las longitudes abarcan más
+   * de 180° (p. ej. EE.UU.: las Aleutianas cruzan el antimeridiano, celdas de
+   * -178° a +180°), se calcula la caja pasando las longitudes positivas a
+   * negativas (x - 360) para encuadrar Alaska junto al resto en vez de todo
+   * el planeta; MapLibre acepta longitudes menores a -180 en fitBounds.
+   */
   private fitToGeojsonBounds(fc: any) {
     try {
       let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      // Misma caja con las longitudes positivas desplazadas 360° al oeste.
+      let minXw = Infinity, maxXw = -Infinity;
       const scan = (coords: any) => {
         if (!coords) return;
         if (typeof coords[0] === 'number' && typeof coords[1] === 'number') {
           const x = coords[0], y = coords[1];
+          const xw = x > 0 ? x - 360 : x;
           if (x < minX) minX = x;
-          if (y < minY) minY = y;
           if (x > maxX) maxX = x;
+          if (xw < minXw) minXw = xw;
+          if (xw > maxXw) maxXw = xw;
+          if (y < minY) minY = y;
           if (y > maxY) maxY = y;
         } else if (Array.isArray(coords)) {
           coords.forEach(scan);
@@ -487,6 +499,10 @@ export class MapaMaplibreComponent implements AfterViewInit, OnChanges, OnDestro
       };
       (fc.features || []).forEach((f: any) => scan(f.geometry?.coordinates));
       if (isFinite(minX) && isFinite(minY) && isFinite(maxX) && isFinite(maxY)) {
+        if (maxX - minX > 180 && maxXw - minXw < maxX - minX) {
+          minX = minXw;
+          maxX = maxXw;
+        }
         this.map.fitBounds([[minX, minY], [maxX, maxY]], { padding: 20, duration: 400 });
       }
     } catch { /* noop */ }

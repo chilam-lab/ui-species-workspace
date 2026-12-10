@@ -61,8 +61,6 @@ export class TablaSpeciesComponent implements OnInit, OnChanges {
   }
 
   ngOnInit() {
-    console.log('[TABLA LOCAL] Soy el componente local que editaste');
-
     // Modo autoFetch clásico (solo si NO estamos en decileMode)
     if (this.autoFetch && !this.decileMode) {
       if (

@@ -94,6 +94,13 @@ export class MapaMaplibreComponent implements AfterViewInit, OnChanges, OnDestro
   private get baseLayerId()  { return `${this.mapId}-geojson-lyr`; }
   private get nicheScoreLayerId() { return `${this.mapId}-niche-score-lyr`; }
 
+  /** Nombre legible de una capa en el control de capas (antes mostraba el id interno). */
+  private layerLabel(layerId: string): string {
+    if (layerId === this.nicheScoreLayerId) return this.i18n.t(this.probMode ? 'map.legend.prob' : 'map.legend.score');
+    if (layerId === this.baseLayerId) return this.i18n.t('map.layer.cells');
+    return layerId;
+  }
+
   /** Estado */
   private currentGridIdLoaded: number | null = null;
   private lastOccIds = new Set<number | string>();
@@ -122,8 +129,10 @@ export class MapaMaplibreComponent implements AfterViewInit, OnChanges, OnDestro
   /** Leyenda renderizable */
   public legendItems: LegendItem[] = [];
 
+  private readonly i18n = inject(I18nService);
+
   constructor(private geojsonService: MapaMaplibreService, private ngZone: NgZone) {
-    inject(I18nService).register(MAPA_I18N);
+    this.i18n.register(MAPA_I18N);
   }
 
   ngAfterViewInit(): void {
@@ -148,7 +157,7 @@ export class MapaMaplibreComponent implements AfterViewInit, OnChanges, OnDestro
     // template de este componente o el padre necesitan enterarse (leyenda,
     // @Output) — mismo patrón que ya se usaba en getEpsScrRelation().
     this.ngZone.runOutsideAngular(() => {
-      this.layerControl = new DynamicLayerControl([], () => this.mapId);
+      this.layerControl = new DynamicLayerControl([], () => this.mapId, id => this.layerLabel(id));
 
       this.map = new maplibregl.Map({
         container: this.mapEl.nativeElement,
@@ -947,9 +956,11 @@ class DynamicLayerControl {
   private map!: maplibregl.Map;
   private layersToManage: string[] = [];
   private getMapId!: () => string;
+  private getLabel: (layerId: string) => string;
 
-  constructor(layers: string[], getMapId?: () => string) {
+  constructor(layers: string[], getMapId?: () => string, getLabel?: (layerId: string) => string) {
     this.layersToManage = layers;
+    this.getLabel = getLabel ?? (id => id);
     this.getMapId = getMapId ? getMapId : () => '';
   }
 
@@ -1015,7 +1026,7 @@ class DynamicLayerControl {
       });
 
       label.appendChild(checkbox);
-      label.appendChild(document.createTextNode(layerId));
+      label.appendChild(document.createTextNode(this.getLabel(layerId)));
       this.container.appendChild(label);
     });
   }

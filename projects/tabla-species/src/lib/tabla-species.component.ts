@@ -93,8 +93,10 @@ export class TablaSpeciesComponent implements OnInit, OnChanges {
       this.applyRows(raw);
     }
 
-    // Modo decil: si cambian uuid / decile / metric, recargamos desde backend
-    if (this.decileMode && (ch['uuid'] || ch['decile'] || ch['metric'])) {
+    // Modo decil: si cambian uuid / decile / metric, recargamos desde backend.
+    // Los primeros valores ya los carga ngOnInit; sin este filtro el decil se pedía dos veces.
+    const decileChanges = ['uuid', 'decile', 'metric'].map(k => ch[k]).filter(Boolean);
+    if (this.decileMode && decileChanges.length && decileChanges.some(c => !c.firstChange)) {
       this.fetchDecileRows();
     }
   }
@@ -301,13 +303,14 @@ export class TablaSpeciesComponent implements OnInit, OnChanges {
 
   /** Nombre a mostrar del elemento (especie, capa, variable o colección propia). */
   private especieDe(meta: any): string {
-    return meta?.especie
+    const name = meta?.especie
       ?? meta?.species
       ?? meta?.label
       ?? meta?.layer
       ?? meta?.descripcion
       ?? meta?.nombre_datos
       ?? '';
+    return `${name}${rangoDe(meta, String(name))}`;
   }
 
   /** Contexto legible de una colección propia ("Mis datos"): nombre, número de
@@ -448,4 +451,14 @@ export class TablaSpeciesComponent implements OnInit, OnChanges {
   trackByRowIndex(index: number): number {
     return index;
   }
+}
+
+/** Rango de un bin de capa (DEM) que no lo trae en su etiqueta: " [525.10 : 1211.20]".
+ *  WorldClim ya manda el rango dentro de label ("Annual Mean Temperature [9.36 : 16.39]"). */
+function rangoDe(meta: any, name: string): string {
+  const min = Number(meta?.min_value);
+  const max = Number(meta?.max_value);
+  if (meta?.min_value == null || meta?.max_value == null || !Number.isFinite(min) || !Number.isFinite(max)) return '';
+  if (name.includes('[')) return '';
+  return ` [${min.toFixed(2)} : ${max.toFixed(2)}]`;
 }

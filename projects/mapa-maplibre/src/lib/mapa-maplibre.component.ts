@@ -108,6 +108,8 @@ export class MapaMaplibreComponent implements AfterViewInit, OnChanges, OnDestro
   private lastScoreIds = new Set<number | string>();
   /** Malla cargada y score por celda del último análisis, para la descarga. */
   private baseGeojson: any = null;
+  /** true tras ngOnDestroy: respuestas que llegan tarde (mallas grandes) ya no tocan el mapa. */
+  private destroyed = false;
   private lastScoreById = new Map<number | string, number>();
   /** Valores del último pintado de score y si el análisis fue de probabilidad,
    *  para recolorear al cambiar scoreColorMode. */
@@ -238,6 +240,7 @@ export class MapaMaplibreComponent implements AfterViewInit, OnChanges, OnDestro
     // (profiler: createTask/insertBefore + Animation frame fired + Event:
     // mousemove acumulándose, sin relación con la petición actual).
     console.log(`[Maplibre:${this.mapId}] ngOnDestroy — liberando instancia de maplibregl.Map`);
+    this.destroyed = true;
     this.map?.remove();
   }
 
@@ -328,6 +331,7 @@ export class MapaMaplibreComponent implements AfterViewInit, OnChanges, OnDestro
 
   private cargarMallaYDespuesAplicarOcc(gid: number) {
     this.geojsonService.getGeojson(gid).subscribe((data) => {
+      if (this.destroyed) return;
       const geojson = data?.geo_json;
       if (!geojson || geojson.type !== 'FeatureCollection') {
         console.error('GeoJSON inválido:', geojson);
@@ -593,6 +597,7 @@ export class MapaMaplibreComponent implements AfterViewInit, OnChanges, OnDestro
     this.baseGeojson = null;
 
     this.geojsonService.getGeojson(grid_id).subscribe((data) => {
+      if (this.destroyed) return;
       const geojson = data?.geo_json;
       if (!geojson || geojson.type !== 'FeatureCollection') { console.error('GeoJSON inválido:', geojson); return; }
       this.detectPromoteIdAndType(geojson);
@@ -1000,7 +1005,7 @@ class DynamicLayerControl {
   }
 
   private renderCheckboxes(): void {
-    if (!this.container) return;
+    if (!this.container || !this.map) return;
     this.container.innerHTML = '';
 
     const prefix = this.getMapId();

@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, map } from 'rxjs';
+import { Observable, map, catchError, shareReplay, throwError } from 'rxjs';
 import { EventEmitter, Output } from '@angular/core';
 import { API_BASE_URL } from 'taxon-shared';
 
@@ -57,6 +57,9 @@ export type EpsScrUnified = {
 };
 
 /* ============ Servicio ============ */
+const GEOJSON_CACHE = new Map<number, Observable<any>>();
+const GEOJSON_CACHE_MAX = 2;
+
 @Injectable({ providedIn: 'root' })
 export class MapaMaplibreService {
   private apiBaseUrl = inject(API_BASE_URL);
@@ -69,12 +72,36 @@ export class MapaMaplibreService {
 
   constructor(private http: HttpClient) {}
 
+  /** Caché de las últimas mallas: el mapa del target y el de resultados piden
+   *  la misma (AGEB pesa decenas de MB y tarda ~12 s). El GeoJSON no se
+   *  modifica después (los valores van en feature-state), así que se comparte. */
+  // Va a nivel de módulo: cada <lib-mapa-maplibre> crea su propia instancia del
+  // servicio (providers del componente), así que un campo de instancia no se compartía.
+  private readonly geojsonCache = GEOJSON_CACHE;
+
   getGeojson(grid_id: number): Observable<any> {
-    return this.http.post<any>(
+    const hit = this.geojsonCache.get(grid_id);
+    if (hit) {
+      this.geojsonCache.delete(grid_id);
+      this.geojsonCache.set(grid_id, hit);
+      return hit;
+    }
+    const req$ = this.http.post<any>(
       this.geojsonUrl,
       { grid_id },
       { headers: { 'Content-Type': 'application/json' } }
+    ).pipe(
+      catchError(err => {
+        this.geojsonCache.delete(grid_id);
+        return throwError(() => err);
+      }),
+      shareReplay({ bufferSize: 1, refCount: false })
     );
+    this.geojsonCache.set(grid_id, req$);
+    while (this.geojsonCache.size > GEOJSON_CACHE_MAX) {
+      this.geojsonCache.delete(this.geojsonCache.keys().next().value as number);
+    }
+    return req$;
   }
 
   /** Método original (lo conservo por compatibilidad) */
